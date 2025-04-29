@@ -46,12 +46,12 @@ func TestGetDomains(t *testing.T) {
 
 	tests := []struct {
 		name            string
-		expectedDomains *[]unsend.GetDomainsResponse
+		expectedDomains *[]unsend.DomainDetails
 		expectedErrMsg  string
 	}{
 		{
 			name: "Response Unmarshals correctly",
-			expectedDomains: &[]unsend.GetDomainsResponse{
+			expectedDomains: &[]unsend.DomainDetails{
 				{
 					Id:            1,
 					Name:          "unsend.dev",

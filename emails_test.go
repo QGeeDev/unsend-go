@@ -297,7 +297,7 @@ func TestCancelSchedule(t *testing.T) {
 		{
 			name: "Valid request",
 			request: unsend.CancelScheduleRequest{
-				EmailId:     "12345",
+				EmailId: "12345",
 			},
 			expectedID:     "12345",
 			expectedErrMsg: "",
@@ -305,7 +305,7 @@ func TestCancelSchedule(t *testing.T) {
 		{
 			name: "Invalid request - missing email ID",
 			request: unsend.CancelScheduleRequest{
-				EmailId:     "",
+				EmailId: "",
 			},
 			expectedID:     "",
 			expectedErrMsg: "[ERROR]: CancelScheduleRequest not valid; ['EmailId' is required]",
@@ -327,6 +327,111 @@ func TestCancelSchedule(t *testing.T) {
 			}
 			if response != nil && response.EmailId != tt.expectedID {
 				t.Errorf("expected email ID to be %s, got %s", tt.expectedID, response.EmailId)
+			}
+		})
+	}
+}
+
+func TestBatch(t *testing.T) {
+	client := &unsend.Client{
+		Client: &http.Client{},
+	}
+
+	client.Emails = &unsend.EmailsImpl{Client: client}
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/emails/batch" && r.Method == http.MethodPost {
+			w.WriteHeader(http.StatusOK)
+			w.Write([]byte(`[{"emailId": "12345"}, {"emailId": "98765"}]`))
+		} else {
+			w.WriteHeader(http.StatusNotFound)
+			w.Write([]byte(`{"error": "not found"}`))
+		}
+	}))
+	defer server.Close()
+
+	client.BaseUrl, _ = url.Parse(server.URL)
+
+	tests := []struct {
+		name           string
+		request        []unsend.SendEmailRequest
+		expectedIDs    []unsend.EmailIdResponse
+		expectedErrMsg string
+	}{
+		{
+			name: "Valid request",
+			request: []unsend.SendEmailRequest{
+				{
+					To:         []string{"a@b.c"},
+					From:       "test@unsend.dev",
+					Subject:    "Test email",
+					TemplateId: "12345",
+					Text:       "Hello, World!",
+					ReplyTo:    []string{"replyto@unsend.dev"},
+					ScheduleAt: "2021-01-01T00:00:00Z",
+				},
+				{
+					To:         []string{"a2@b.c"},
+					From:       "test@unsend.dev",
+					Subject:    "Test email",
+					TemplateId: "98765",
+					Text:       "Hello, World!",
+					ReplyTo:    []string{"replyto@unsend.dev"},
+					ScheduleAt: "2021-01-01T00:00:00Z",
+				},
+			},
+			expectedIDs: []unsend.EmailIdResponse{
+				{
+					EmailId: "12345",
+				},
+				{
+					EmailId: "98765",
+				},
+			},
+			expectedErrMsg: "",
+		},
+		{
+			name: "Invalid request - missing email ID",
+			request: []unsend.SendEmailRequest{
+				{
+					To:         []string{"a@b.c"},
+					From:       "",
+					Subject:    "Test email",
+					TemplateId: "12345",
+					Text:       "Hello, World!",
+					ReplyTo:    []string{"replyto@unsend.dev"},
+					ScheduleAt: "2021-01-01T00:00:00Z",
+				},
+				{
+					To:         []string{},
+					From:       "test@unsend.dev",
+					Subject:    "Test email",
+					TemplateId: "98765",
+					Text:       "Hello, World!",
+					ReplyTo:    []string{"replyto@unsend.dev"},
+					ScheduleAt: "2021-01-01T00:00:00Z",
+				},
+			},
+			expectedIDs:    []unsend.EmailIdResponse{},
+			expectedErrMsg: "[ERROR]: One or more email requests in batch not valid: [{['From' is required]} {['To' is required]}]",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := context.Background()
+			response, err := client.Emails.BatchEmail(ctx, tt.request)
+			if err != nil && tt.expectedErrMsg == "" {
+				t.Fatalf("expected no error, got %v", err)
+			}
+			if err == nil && tt.expectedErrMsg != "" {
+				t.Fatalf("expected error %v, got no error", tt.expectedErrMsg)
+			}
+			if err != nil && tt.expectedErrMsg != "" && err.Error() != tt.expectedErrMsg {
+				t.Fatalf("expected error %v, got %v", tt.expectedErrMsg, err)
+			}
+			if response != nil && reflect.DeepEqual(response, tt.expectedIDs) {
+				t.Fatalf("IDs in response do not match expected. Expected %v, got %v", tt.expectedIDs, response)
 			}
 		})
 	}

@@ -10,6 +10,7 @@ import (
 type Emails interface {
 	GetEmail(ctx context.Context, request GetEmailRequest) (*GetEmailResponse, error)
 	SendEmail(ctx context.Context, request SendEmailRequest) (*EmailIdResponse, error)
+	BatchEmail(ctx context.Context, requests []SendEmailRequest) (*[]EmailIdResponse, error)
 	UpdateSchedule(ctx context.Context, request UpdateScheduleRequest) (*EmailIdResponse, error)
 	CancelSchedule(ctx context.Context, request CancelScheduleRequest) (*EmailIdResponse, error)
 }
@@ -113,6 +114,36 @@ func (c *EmailsImpl) SendEmail(ctx context.Context, request SendEmailRequest) (*
 	}
 
 	response := new(EmailIdResponse)
+	err = c.Client.Execute(req, response)
+
+	if err != nil {
+		return nil, err
+	}
+	return response, nil
+}
+
+func (c *EmailsImpl) BatchEmail(ctx context.Context, request []SendEmailRequest) (*[]EmailIdResponse, error) {
+	invalidEmailReasons := []ValidationError{}
+
+	for i := range request {
+		validationError := request[i].Validate()
+		if validationError != nil {
+			invalidEmailReasons = append(invalidEmailReasons, *validationError)
+		}
+	}
+
+	if len(invalidEmailReasons) > 0 {
+		return nil, fmt.Errorf("[ERROR]: One or more email requests in batch not valid: %v", invalidEmailReasons)
+	}
+
+	path := "api/v1/emails/batch"
+
+	req, err := c.Client.NewRequest(http.MethodPost, path, request)
+	if err != nil {
+		return nil, errors.New("[ERROR]: Failed to create Batch Email request")
+	}
+
+	response := new([]EmailIdResponse)
 	err = c.Client.Execute(req, response)
 
 	if err != nil {

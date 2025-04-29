@@ -150,3 +150,20 @@ func (req CancelScheduleRequest) Validate() *ValidationError {
 
 	return nil
 }
+
+func (req CreateDomainRequest) Validate() *ValidationError {
+	errors := new(ValidationError)
+	if req.Name == "" {
+		errors.Errors = append(errors.Errors, "'Name' is required")
+	}
+
+	if req.Region == "" {
+		errors.Errors = append(errors.Errors, "'Region' is required")
+	}
+
+	if len(errors.Errors) > 0 {
+		return errors
+	}
+
+	return nil
+}
